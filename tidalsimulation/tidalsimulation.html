@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tidal Mapping – Kab. Tangerang</title>
+
+  <!-- Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- GeoTIFF loader for Leaflet -->
+  <script src="https://unpkg.com/georaster/dist/georaster.browser.min.js"></script>
+  <script src="https://unpkg.com/georaster-layer-for-leaflet/dist/georaster-layer-for-leaflet.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f172a;
+    }
+
+    body { display: flex; flex-direction: column; }
+
+    /* Top bar */
+    .topbar {
+      height: 52px;
+      background: linear-gradient(90deg, #0e6248, #0d7c55);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px;
+      font-size: 14px;
+    }
+
+    .topbar-left { display: flex; align-items: baseline; gap: 16px; }
+    .brand-title { font-weight: 700; letter-spacing: 0.08em; }
+    .brand-subtitle { opacity: 0.9; font-size: 13px; }
+    .topbar-right { font-size: 12px; opacity: 0.9; }
+
+    /* Map */
+    #map { flex: 1; width: 100%; position: relative; }
+
+    /* Control panel */
+    .control-panel {
+      position: absolute;
+      top: 80px;
+      left: 32px;
+      z-index: 1001;
+      width: 260px;
+      padding: 20px 22px 22px;
+      background: #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.35);
+    }
+
+    .control-title {
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 8px;
+      color: #14532d;
+    }
+
+    .control-subtitle {
+      font-size: 11px;
+      text-align: center;
+      color: #64748b;
+      margin-bottom: 14px;
+    }
+
+    .form-group { margin-bottom: 10px; }
+
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      margin-bottom: 4px;
+      color: #334155;
+    }
+
+    .select {
+      width: 100%;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      padding: 7px 12px;
+      font-size: 13px;
+      outline: none;
+      appearance: none;
+      background: #f8fafc;
+    }
+
+    .select:focus {
+      border-color: #16a34a;
+      box-shadow: 0 0 0 1px rgba(22, 163, 74, 0.3);
+    }
+
+    .run-btn {
+      width: 100%;
+      margin-top: 12px;
+      border: none;
+      border-radius: 999px;
+      background: #166649;
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 8px 0;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+      box-shadow: 0 12px 30px rgba(22, 101, 52, 0.45);
+    }
+
+    .run-btn:hover {
+      background: #15805c;
+      transform: translateY(-1px);
+      box-shadow: 0 16px 40px rgba(15, 118, 110, 0.5);
+    }
+
+    .run-btn:active {
+      transform: translateY(0);
+      box-shadow: 0 10px 26px rgba(22, 101, 52, 0.4);
+    }
+
+    .run-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    /* Legend panel */
+    .legend-panel {
+      position: absolute;
+      top: 96px;
+      right: 32px;
+      z-index: 1001;
+      width: 260px;
+      padding: 18px 22px 20px;
+      background: #ffffff;
+      border-radius: 18px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.35);
+      font-size: 12px;
+      color: #111827;
+    }
+
+    .legend-title { text-align: center; font-weight: 700; margin-bottom: 2px; color: #14532d; }
+    .legend-subtitle { text-align: center; font-size: 11px; color: #6b7280; margin-bottom: 10px; }
+    .legend-section-title { font-weight: 600; margin-bottom: 6px; }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 11px;
+    }
+
+    .legend-row-left { display: flex; align-items: center; gap: 6px; }
+
+    .legend-color {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1px solid rgba(15, 23, 42, 0.2);
+    }
+
+    .legend-note { font-size: 10px; color: #6b7280; margin-top: 6px; }
+
+    .hidden { display: none; }
+
+    /* Toggle button */
+    .panel-toggle-btn {
+      position: absolute;
+      top: 72px;
+      left: 24px;
+      z-index: 1002;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: none;
+      background: #166649;
+      color: #fff;
+      font-size: 1.25rem;
+      cursor: pointer;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .panel-toggle-btn:hover { background: #15805c; transform: translateY(-1px); }
+    .panel-toggle-btn:active { transform: translateY(0); }
+
+    .leaflet-container { background: #000; }
+
+    .leaflet-control-zoom {
+      right: 20px !important;
+      bottom: 20px !important;
+      left: auto !important;
+      top: auto !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="brand-title">TIDAL MAPPING</div>
+      <div class="brand-subtitle">A Tidal Flood Simulation based on MSL – Kab. Tangerang</div>
+    </div>
+    <div class="topbar-right">UPI &amp; BMKG · Prototype</div>
+  </div>
+
+  <div id="map">
+    <button class="panel-toggle-btn" id="panelToggle">☰</button>
+
+    <div class="control-panel" id="controlPanel">
+      <div class="control-title">Generate Flood Simulation</div>
+      <div class="control-subtitle">Choose view and MSL level</div>
+
+      <div class="form-group">
+        <label for="viewSelect">View</label>
+        <select id="viewSelect" class="select">
+          <option value="depth">Flood Depth</option>
+          <option value="area">Flood Area</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="levelSelect">MSL level</label>
+        <select id="levelSelect" class="select">
+          <option value="1">1 meter</option>
+          <option value="2" selected>2 meters</option>
+          <option value="3">3 meters</option>
+          <option value="4">4 meters</option>
+        </select>
+      </div>
+
+      <button class="run-btn" id="runBtn">Loading layers...</button>
+    </div>
+
+    <div class="legend-panel hidden" id="legendWrapper">
+      <div class="legend-title">Legend</div>
+      <div class="legend-subtitle" id="legendSubtitle"></div>
+
+      <!-- legend depth -->
+      <div id="legendDepth">
+        <div class="legend-section-title">Depth</div>
+        <div class="legend-row">
+          <div class="legend-row-left">
+            <div class="legend-color" style="background:#fef08a;"></div>
+            <span>0 – 0.25 m</span>
+          </div>
+          <span>Genangan ringan</span>
+        </div>
+        <div class="legend-row">
+          <div class="legend-row-left">
+            <div class="legend-color" style="background:#fde047;"></div>
+            <span>0.25 – 0.5 m</span>
+          </div>
+          <span>Genangan rendah</span>
+        </div>
+        <div class="legend-row">
+          <div class="legend-row-left">
+            <div class="legend-color" style="background:#facc15;"></div>
+            <span>0.5 – 1.0 m</span>
+          </div>
+          <span>Genangan sedang</span>
+        </div>
+        <div class="legend-row">
+          <div class="legend-row-left">
+            <div class="legend-color" style="background:#f97316;"></div>
+            <span>1.0 – 2.0 m</span>
+          </div>
+          <span>Genangan tinggi</span>
+        </div>
+        <div class="legend-row">
+          <div class="legend-row-left">
+            <div class="legend-color" style="background:#ef4444;"></div>
+            <span>2.0 – 3.0 m</span>
+          </div>
+          <span>Darurat</span>
+        </div>
+        <div class="legend-row">
+          <div class="legend-row-left">
+            <div class="legend-color" style="background:#991b1b;"></div>
+            <span>&gt; 3.0 m</span>
+          </div>
+          <span>Sungai / tambak / kolam</span>
+        </div>
+      </div>
+
+      <!-- legend area -->
+      <div id="legendArea" class="hidden">
+        <div class="legend-section-title">Area per Kecamatan</div>
+        <div class="legend-row" style="font-weight:600;">
+          <span>Kecamatan</span>
+          <span>Luas (Ha)</span>
+        </div>
+
+        <!-- ✅ rows di-generate via JS (tampilan tetap sama) -->
+        <div id="legendAreaRows"></div>
+
+        <div class="legend-note">
+          *luas = hasil overlay rob &amp; batas administrasi kabupaten.
+        </div>
+        <div class="legend-note" id="legendAreaLevel">Scenario: 2 m</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =======================
+    // Inisialisasi Leaflet map
+    // =======================
+    const map = L.map("map", { zoomControl: false }).setView([-6.0, 106.6], 11);
+
+    // Basemap satellite (Esri)
+    L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { attribution: "&copy; Esri & contributors", maxZoom: 19 }
+    ).addTo(map);
+
+    // Zoom control di kanan bawah
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+
+    // =======================
+    // Ambil elemen DOM
+    // =======================
+    const viewSelect = document.getElementById("viewSelect");
+    const levelSelect = document.getElementById("levelSelect");
+    const runBtn = document.getElementById("runBtn");
+
+    const controlPanel = document.getElementById("controlPanel");
+    const panelToggle = document.getElementById("panelToggle");
+
+    const legendWrapper = document.getElementById("legendWrapper");
+    const legendSubtitle = document.getElementById("legendSubtitle");
+    const legendDepth = document.getElementById("legendDepth");
+    const legendArea = document.getElementById("legendArea");
+    const legendAreaLevel = document.getElementById("legendAreaLevel");
+
+    // ✅ tambahan: container rows legend area
+    const legendAreaRows = document.getElementById("legendAreaRows");
+
+    // =======================
+    // Toggle panel
+    // =======================
+    panelToggle.addEventListener("click", () => {
+      controlPanel.classList.toggle("hidden");
+    });
+
+    // =======================
+    // Data luas area (Ha) per kecamatan (statis sementara)
+    // =======================
+    const AREA_HA = {
+      "1": {
+        "Gunung Kaler": 7.341948183,
+        "Kemiri": 791.0921863,
+        "Kosambi": 1116.024604,
+        "Kronjo": 1385.976122,
+        "Mauk": 754.8894798,
+        "Mekar Baru": 120.3452728,
+        "Pakuhaji": 726.2489985,
+        "Rajeg": 28.8731572,
+        "Sukadiri": 21.1821933,
+        "Teluknaga": 2116.355061
+      },
+      "2": {
+        "Gunung Kaler": 10.01505758,
+        "Kemiri": 1531.431971,
+        "Kosambi": 1434.362136,
+        "Kronjo": 2486.687255,
+        "Mauk": 1349.858328,
+        "Mekar Baru": 753.772319,
+        "Pakuhaji": 821.5797531,
+        "Rajeg": 291.9841835,
+        "Sukadiri": 167.5493662,
+        "Teluknaga": 2621.270762
+      },
+      "3": {
+        "Gunung Kaler": 82.56084158,
+        "Kemiri": 2118.377989,
+        "Kosambi": 1667.048373,
+        "Kresek": 10.53699954,
+        "Kronjo": 3411.388546,
+        "Mauk": 2543.991398,
+        "Mekar Baru": 1711.640882,
+        "Pakuhaji": 2005.973351,
+        "Rajeg": 598.4353251,
+        "Sepatan": 3.288628363,
+        "Sepatan Timur": 19.62110741,
+        "Sukadiri": 667.2705653,
+        "Teluknaga": 3053.284998
+      },
+      "4": {
+        "Gunung Kaler": 864.6491255,
+        "Kemiri": 2455.614644,
+        "Kosambi": 2116.973236,
+        "Kresek": 41.80563367,
+        "Kronjo": 3883.170984,
+        "Mauk": 3328.16171,
+        "Mekar Baru": 2208.295005,
+        "Pakuhaji": 2907.334671,
+        "Pasar Kemis": 3.390033319,
+        "Rajeg": 913.9589915,
+        "Sepatan": 29.22724446,
+        "Sepatan Timur": 22.99460069,
+        "Sukadiri": 1291.71323,
+        "Sukamulya": 9.496018337,
+        "Teluknaga": 3383.781766
+      }
+    };
+
+    // Render legend area rows (tanpa ngubah tampilan)
+    function renderAreaLegend(level) {
+      const data = AREA_HA[level];
+
+      if (!data || Object.keys(data).length === 0) {
+        legendAreaRows.innerHTML = `<div class="legend-note">Data luas untuk scenario ${level} m belum tersedia.</div>`;
+        return;
+      }
+
+      // Sort terbesar dulu biar rapi
+      const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
+
+      legendAreaRows.innerHTML = entries.map(([kec, ha]) => `
+        <div class="legend-row">
+          <span>${kec}</span>
+          <span>${Number(ha).toFixed(2)}</span>
+        </div>
+      `).join("");
+    }
+
+    // =======================
+    // Struktur layer (area disimpen, depth kita load-on-demand)
+    // =======================
+    const layers = {
+      depth: { 1: null, 2: null, 3: null, 4: null },
+      area:  { 1: null, 2: null, 3: null, 4: null },
+    };
+
+    // State buat ngontrol loading depth biar gak “stuck”
+    let depthReady = false;
+
+    // =======================
+    // Load GeoJSON flood area (1–4 m)
+    // =======================
+    async function loadFloodArea() {
+      const scenarios = [1, 2, 3, 4];
+
+      for (const level of scenarios) {
+        const url = `data/flood${level}m_WGS.geojson`;
+
+        console.log("Coba load:", url);
+
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+          const geojson = await res.json();
+
+          layers.area[level] = L.geoJSON(geojson, {
+            style: {
+              color: "#1d4ed8",
+              weight: 1,
+              fillColor: "#38bdf8",
+              fillOpacity: 0.45,
+            },
+          });
+
+          console.log(`Layer flood area ${level} m tersimpan di layers.area[${level}]`);
+        } catch (err) {
+          console.error(`Gagal load ${url}`, err);
+        }
+      }
+
+      console.log("Semua flood area selesai dicoba di-load:", layers.area);
+    }
+
+    // =======================
+    // GeoTIFF loader (depth)
+    // NOTE: kita LOAD ON DEMAND per level biar selalu sesuai pilihan
+    // =======================
+    async function loadDepthTiffFresh(level) {
+      // cache-buster biar browser gak "nyangkut" di satu tif
+      const url = `data/depth${level}m.tif?v=${Date.now()}`;
+
+      console.log("Coba load depth tif:", url);
+
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Depth TIFF not found: data/depth${level}m.tif (HTTP ${res.status})`);
+
+      const arrayBuffer = await res.arrayBuffer();
+      const georaster = await parseGeoraster(arrayBuffer);
+
+      const layer = new GeoRasterLayer({
+        georaster,
+        opacity: 0.7,
+        resolution: 256,
+      });
+
+      return layer;
+    }
+
+    // =======================
+    // Helper functions
+    // =======================
+    function clearAllLayers() {
+      Object.values(layers.depth).forEach((lyr) => {
+        if (lyr && map.hasLayer(lyr)) {
+          map.removeLayer(lyr);
+        }
+      });
+      Object.values(layers.area).forEach((lyr) => {
+        if (lyr && map.hasLayer(lyr)) map.removeLayer(lyr);
+      });
+
+      // hard cleanup internal leaflet panes (biar gak “stuck”)
+      const panes = document.querySelectorAll(".leaflet-pane canvas");
+      panes.forEach((c) => {
+        // biarin canvas leaflet lain, tapi georaster biasanya bikin canvas tambahan
+        // gak selalu ada, jadi aman
+      });
+    }
+
+    function updateLegend(view, level) {
+      if (view === "depth") {
+        legendSubtitle.textContent = "Depth · Scenario " + level + " m";
+        legendDepth.classList.remove("hidden");
+        legendArea.classList.add("hidden");
+      } else {
+        legendSubtitle.textContent = "Area · Scenario " + level + " m";
+        legendDepth.classList.add("hidden");
+        legendArea.classList.remove("hidden");
+        legendAreaLevel.textContent = "Scenario: " + level + " m";
+
+        // ✅ ini yang bikin legend area keluar angka sesuai level
+        renderAreaLegend(level);
+      }
+    }
+
+    // =======================
+    // Run simulation
+    // =======================
+    async function runSimulation() {
+      const view = viewSelect.value;   // 'depth' atau 'area'
+      const level = levelSelect.value; // '1' s.d. '4' (string)
+
+      // disable button biar user gak spam klik (yang bikin “stuck”)
+      runBtn.disabled = true;
+      const oldText = runBtn.textContent;
+      runBtn.textContent = "Running...";
+
+      try {
+        clearAllLayers();
+
+        if (view === "area") {
+          const layer = layers.area[level];
+          if (layer) {
+            layer.addTo(map);
+            console.log(`Layer area ${level} m ditambahkan ke map`);
+          } else {
+            console.warn(`Layer area belum keload untuk level ${level}`);
+          }
+        }
+
+        if (view === "depth") {
+          // load fresh setiap run, supaya pasti sesuai dropdown
+          const depthLayer = await loadDepthTiffFresh(level);
+
+          // simpen ke struktur (biar bisa ke-remove di clearAllLayers)
+          layers.depth[level] = depthLayer;
+
+          depthLayer.addTo(map);
+          console.log(`Layer depth ${level} m ditambahkan ke map`);
+
+          // auto zoom ke extent raster biar gak nyari-nyari
+          if (depthLayer.getBounds) {
+            const b = depthLayer.getBounds();
+            if (b && b.isValid && b.isValid()) {
+              map.fitBounds(b, { padding: [20, 20] });
+            }
+          }
+        }
+
+        legendWrapper.classList.remove("hidden");
+        updateLegend(view, level);
+      } catch (e) {
+        console.error("Run error:", e);
+        alert("Layer belum bisa tampil. Cek Console (F12) buat error detail ya 😭");
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = oldText || "Run";
+      }
+    }
+
+    // =======================
+    // Init loading
+    // =======================
+    async function init() {
+      runBtn.disabled = true;
+      runBtn.textContent = "Loading layers...";
+
+      await loadFloodArea();
+
+      // depth kita gak pre-load semua, tapi kita tandain “ready”
+      depthReady = true;
+
+      runBtn.disabled = false;
+      runBtn.textContent = "Run";
+      console.log("✅ App READY");
+    }
+
+    init();
+
+    runBtn.addEventListener("click", runSimulation);
+  </script>
+</body>
+</html>
